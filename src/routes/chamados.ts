@@ -8,6 +8,7 @@ import {
   criarComentarioChamado,
   listarChamados,
   obterChamadoPorId,
+  obterMetricasChamados,
 } from '../services/chamadoService';
 
 const idParamSchema = z.object({
@@ -59,6 +60,14 @@ export const listarChamadosQuerySchema = z.object({
   pagina: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().positive().max(100).optional(),
   limite: z.coerce.number().int().positive().max(100).optional(),
+});
+
+export const metricasChamadosQuerySchema = z.object({
+  categoriaId: z.coerce
+    .number()
+    .int()
+    .positive('O ID da categoria deve ser um inteiro positivo.')
+    .optional(),
 });
 
 export const atualizarStatusChamadoSchema = z
@@ -117,6 +126,14 @@ chamadosRouter.get('/', async (req: Request, res: Response): Promise<void> => {
     limite: query.limite ?? query.limit ?? 20,
   });
   res.status(200).json(resultado);
+});
+
+chamadosRouter.get('/metricas', async (req: Request, res: Response): Promise<void> => {
+  const { categoriaId } = validarDados(metricasChamadosQuerySchema, req.query);
+  const metricas = await obterMetricasChamados(
+    categoriaId !== undefined ? { categoriaId } : undefined
+  );
+  res.status(200).json(metricas);
 });
 
 chamadosRouter.get('/:id', async (req: Request, res: Response): Promise<void> => {

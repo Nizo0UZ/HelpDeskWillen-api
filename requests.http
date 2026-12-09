@@ -175,6 +175,14 @@ Content-Type: {{contentType}}
 GET {{baseUrl}}/chamados/{{novoChamado.response.body.id}}
 Accept: {{contentType}}
 
+### 3.10 Obter métricas operacionais agregadas de todos os chamados
+GET {{baseUrl}}/chamados/metricas
+Accept: {{contentType}}
+
+### 3.11 Obter métricas operacionais filtradas por categoriaId
+GET {{baseUrl}}/chamados/metricas?categoriaId={{listarCategorias.response.body.$[0].id}}
+Accept: {{contentType}}
+
 
 # ============================================================================
 # 4. VALIDAÇÕES TRANSACIONAIS E REGRAS DE NEGÓCIO (TRILHA A)

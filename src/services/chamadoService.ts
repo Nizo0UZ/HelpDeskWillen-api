@@ -56,6 +56,24 @@ export interface ResultadoPaginadoChamados {
   };
 }
 
+export interface FiltrosMetricasChamados {
+  categoriaId?: number;
+}
+
+export interface MetricaCategoriaChamado {
+  categoriaId: number;
+  nome: string;
+  total: number;
+}
+
+export interface MetricasChamados {
+  total: number;
+  porStatus: Record<StatusChamado, number>;
+  porPrioridade: Record<PrioridadeChamado, number>;
+  porCategoria: MetricaCategoriaChamado[];
+  tempoMedioResolucaoHoras: number | null;
+}
+
 const SELECT_USUARIO_PUBLICO = {
   id: true,
   nome: true,
@@ -398,4 +416,109 @@ export async function criarComentarioChamado(
       },
     });
   });
+}
+
+/**
+ * Calcula métricas operacionais agregadas dos chamados diretamente no banco de dados
+ * em uma única transação, com filtro opcional por categoriaId.
+ */
+export async function obterMetricasChamados(
+  filtros?: FiltrosMetricasChamados
+): Promise<MetricasChamados> {
+  const categoriaId = filtros?.categoriaId;
+  const where: Prisma.ChamadoWhereInput =
+    categoriaId !== undefined ? { categoriaId } : {};
+
+  const [
+    total,
+    agrupadoPorStatus,
+    agrupadoPorPrioridade,
+    agrupadoPorCategoria,
+    categorias,
+    resultadoTempoMedio,
+  ] = await prisma.$transaction([
+    prisma.chamado.count({ where }),
+    prisma.chamado.groupBy({
+      by: ['status'],
+      where,
+      _count: { _all: true },
+      orderBy: { status: 'asc' },
+    }),
+    prisma.chamado.groupBy({
+      by: ['prioridade'],
+      where,
+      _count: { _all: true },
+      orderBy: { prioridade: 'asc' },
+    }),
+    prisma.chamado.groupBy({
+      by: ['categoriaId'],
+      where,
+      _count: { _all: true },
+      orderBy: { _count: { categoriaId: 'desc' } },
+    }),
+    prisma.categoria.findMany({
+      where: categoriaId !== undefined ? { id: categoriaId } : undefined,
+      select: { id: true, nome: true },
+    }),
+    prisma.$queryRaw<Array<{ media_horas: number | string | null }>>(Prisma.sql`
+      SELECT AVG(EXTRACT(EPOCH FROM ("resolvido_em" - "criado_em")) / 3600.0)::double precision AS media_horas
+      FROM "Chamado"
+      WHERE "resolvido_em" IS NOT NULL
+      ${categoriaId !== undefined ? Prisma.sql`AND "categoria_id" = ${categoriaId}` : Prisma.empty}
+    `),
+  ]);
+
+  const porStatus: Record<StatusChamado, number> = {
+    [StatusChamado.ABERTO]: 0,
+    [StatusChamado.EM_ANDAMENTO]: 0,
+    [StatusChamado.AGUARDANDO]: 0,
+    [StatusChamado.RESOLVIDO]: 0,
+    [StatusChamado.FECHADO]: 0,
+  };
+
+  for (const item of agrupadoPorStatus) {
+    const contagem =
+      typeof item._count === 'object' && item._count !== null ? (item._count._all ?? 0) : 0;
+    porStatus[item.status] = contagem;
+  }
+
+  const porPrioridade: Record<PrioridadeChamado, number> = {
+    [PrioridadeChamado.BAIXA]: 0,
+    [PrioridadeChamado.MEDIA]: 0,
+    [PrioridadeChamado.ALTA]: 0,
+    [PrioridadeChamado.URGENTE]: 0,
+  };
+
+  for (const item of agrupadoPorPrioridade) {
+    const contagem =
+      typeof item._count === 'object' && item._count !== null ? (item._count._all ?? 0) : 0;
+    porPrioridade[item.prioridade] = contagem;
+  }
+
+  const nomeCategoriaPorId = new Map<number, string>(
+    categorias.map((categoria) => [categoria.id, categoria.nome])
+  );
+
+  const porCategoria: MetricaCategoriaChamado[] = agrupadoPorCategoria
+    .map((item) => ({
+      categoriaId: item.categoriaId,
+      nome: nomeCategoriaPorId.get(item.categoriaId) ?? `Categoria #${item.categoriaId}`,
+      total:
+        typeof item._count === 'object' && item._count !== null ? (item._count._all ?? 0) : 0,
+    }))
+    .sort((a, b) => b.total - a.total || a.nome.localeCompare(b.nome, 'pt-BR'));
+
+  const mediaBruta = resultadoTempoMedio[0]?.media_horas;
+  const tempoMedioResolucaoHoras =
+    mediaBruta !== null && mediaBruta !== undefined && Number.isFinite(Number(mediaBruta))
+      ? Math.round(Number(mediaBruta) * 100) / 100
+      : null;
+
+  return {
+    total,
+    porStatus,
+    porPrioridade,
+    porCategoria,
+    tempoMedioResolucaoHoras,
+  };
 }
