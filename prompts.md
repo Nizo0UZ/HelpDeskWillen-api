@@ -125,3 +125,31 @@ Crie um middleware centralizado de erros que traduza erros conhecidos do Prisma 
 **Escopo**
 
 Implemente apenas o que está listado. Não adicione autenticação, paginação em rotas que não a pedem, camadas de arquitetura extras nem funcionalidades fora da lista. Mantenha a estrutura de pastas e os padrões já existentes no projeto. Inclua testes que cubram pelo menos a transação de resolver chamado, a regra de atendente e a regra de não reabrir chamado fechado.
+
+
+Métricas operacionais de chamados (Backend)
+
+Você é um engenheiro de back-end sênior especializado em Node.js, TypeScript, Express, Prisma ORM e PostgreSQL, trabalhando no projeto `HelpDeskWillen-api`. Implemente o endpoint `GET /chamados/metricas` sem alterar o contrato das rotas existentes.
+
+**Objetivo:** retornar indicadores agregados dos chamados diretamente do banco de dados, de forma eficiente e tipada.
+
+**Requisitos:**
+- Registrar `GET /chamados/metricas` em `src/routes/chamados.ts` antes de `GET /chamados/:id`, com query param opcional `categoriaId` validado via Zod.
+- Implementar `obterMetricasChamados` em `src/services/chamadoService.ts` usando `prisma.$transaction` e consultas agregadas (`groupBy`/agregação no banco, sem carregar todos os registros em memória), retornando: `total`, `porStatus` (todos os `StatusChamado` com `0` quando ausentes), `porPrioridade` (todos os `PrioridadeChamado` com `0` quando ausentes), `porCategoria` (`{ categoriaId, nome, total }` ordenado por total decrescente) e `tempoMedioResolucaoHoras` (média em horas entre `criadoEm` e `resolvidoEm`, arredondada para 2 casas, ou `null`).
+- Adicionar exemplo em `requests.http` e testes em `src/chamados.test.ts` cobrindo formato, zeros e filtro por `categoriaId`.
+
+**Escopo:** não alterar `schema.prisma`, não criar migrations e manter intactas as rotas existentes.
+
+
+Sugestão de solução via RAG nos detalhes do chamado (Frontend)
+
+Você é um engenheiro de front-end sênior especializado em Next.js (App Router), React, TypeScript, Tailwind CSS e shadcn/ui, trabalhando no projeto `HelpDeskWillen`. Integre o Assistente RAG diretamente na página `src/app/chamados/[id]/page.tsx`, preservando o estilo visual e os componentes existentes.
+
+**Objetivo:** permitir que o atendente solicite uma sugestão de solução via IA diretamente nos detalhes do chamado e reutilize o texto ao resolvê-lo.
+
+**Requisitos:**
+- Exibir o painel "Assistente IA — Sugerir solução" quando o chamado não estiver `FECHADO`, com botão "Sugerir solução com IA" chamando `POST /rag/perguntar` (com título + descrição, `categoriaId` e `k: 5`), tratando estados de carregamento e erro.
+- Exibir `respostaSugerida`, links clicáveis para `chamadosCitadosIds` (`/chamados/{id}`) e referências para `artigosCitadosIds` (`#id`), no mesmo padrão de `src/app/busca/page.tsx`.
+- Adicionar o botão "Usar como solução", que abre o diálogo "Alterar status" pré-configurado com status `RESOLVIDO` e o campo de solução preenchido com a resposta sugerida para revisão antes de salvar (ajustando `src/components/form-dialog.tsx` apenas se necessário para abertura controlada).
+
+**Escopo:** não alterar outras páginas nem instalar novas bibliotecas; validar com `npm run build` e `npm run lint`.
